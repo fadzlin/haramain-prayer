@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Haramain Prayer Companion</title>
+    <style>
+        :root {
+            --primary-color: #0b4a3f;
+            --accent-color: #d4af37;
+            --bg-color: #f4f7f6;
+            --card-bg: #ffffff;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: #333;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        header {
+            text-align: center;
+            background-color: var(--primary-color);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        header h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            color: var(--accent-color);
+        }
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--card-bg);
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+        }
+        select {
+            padding: 10px;
+            font-size: 1rem;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            outline: none;
+        }
+        .date-display {
+            font-weight: bold;
+            color: var(--primary-color);
+        }
+        .prayer-card {
+            background: var(--card-bg);
+            border-left: 5px solid var(--accent-color);
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .prayer-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 10px;
+            margin-bottom: 10px;
+        }
+        .prayer-name {
+            font-size: 1.25rem;
+            font-weight: bold;
+            color: var(--primary-color);
+        }
+        .prayer-time {
+            font-size: 1.25rem;
+            font-weight: bold;
+        }
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.9rem;
+            margin-bottom: 8px;
+        }
+        .arrival-badge {
+            background-color: #e8f5e9;
+            color: #2e7d32;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        .sunnah-badge {
+            background-color: #fff3e0;
+            color: #e65100;
+            padding: 4px 8px;
+            border-radius: 4px;
+        }
+        .special-alert {
+            background-color: #e3f2fd;
+            color: #1565c0;
+            padding: 8px;
+            border-radius: 4px;
+            font-size: 0.85rem;
+            margin-top: 10px;
+            border-left: 3px solid #1976d2;
+            font-weight: 500;
+        }
+        .jumuah-alert {
+            background-color: #ffebee;
+            color: #c62828;
+            border-left: 3px solid #d32f2f;
+        }
+        .loading {
+            text-align: center;
+            font-style: italic;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Haramain Prayer Companion</h1>
+        <p>Optimize your worship during Hajj & Umrah</p>
+    </header>
+
+    <div class="controls">
+        <select id="locationSelect" onchange="fetchPrayerTimes()">
+            <option value="Makkah">Mecca (Masjidil Haram)</option>
+            <option value="Madinah">Medina (Masjid Nabawi)</option>
+        </select>
+        <div class="date-display" id="dateDisplay">Loading date...</div>
+    </div>
+
+    <div id="prayerContainer">
+        <div class="loading">Fetching today's prayer times...</div>
+    </div>
+
+    <script>
+        // Check if today is Friday (0 = Sunday, 1 = Monday, ..., 5 = Friday)
+        const currentDate = new Date();
+        const isFriday = currentDate.getDay() === 5;
+
+        // Base Data configuration
+        const basePrayerConfig = {
+            Fajr: { arrivalMinus: 90, sunnah: "2 Rakats Before" },
+            Dhuhr: { arrivalMinus: 60, sunnah: "4 Before, 2 After" },
+            Asr: { arrivalMinus: 60, sunnah: "4 Rakats Before (Non-confirmed)" },
+            Maghrib: { arrivalMinus: 60, sunnah: "2 Rakats After" },
+            Isha: { arrivalMinus: 45, sunnah: "2 Rakats After" }
+        };
+
+        // Initialize App
+        document.addEventListener('DOMContentLoaded', () => {
+            const todayStr = currentDate.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+            document.getElementById('dateDisplay').textContent = todayStr;
+            fetchPrayerTimes();
+        });
+
+        // Fetch Data from Aladhan API
+        async function fetchPrayerTimes() {
+            const city = document.getElementById('locationSelect').value;
+            const container = document.getElementById('prayerContainer');
+            container.innerHTML = '<div class="loading">Fetching today\'s prayer times...</div>';
+
+            try {
+                // Method 4 is Umm Al-Qura University, Makkah
+                const response = await fetch(`https://api.aladhan.com/v1/timingsByCity?city=${city}&country=Saudi+Arabia&method=4`);
+                const data = await response.json();
+                const timings = data.data.timings;
+                
+                renderPrayers(timings);
+            } catch (error) {
+                container.innerHTML = '<div class="loading" style="color: red;">Error fetching prayer times. Please check your connection.</div>';
+            }
+        }
+
+        // Helper function to subtract minutes from HH:MM time
+        function calculateArrivalTime(timeString, minutesToSubtract) {
+            const [hours, minutes] = timeString.split(':').map(Number);
+            let date = new Date();
+            date.setHours(hours, minutes, 0);
+            date.setMinutes(date.getMinutes() - minutesToSubtract);
+            
+            return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+        }
+
+        // Helper function to format 24h to 12h AM/PM
+        function formatAMPM(timeString) {
+            const [hours, minutes] = timeString.split(':').map(Number);
+            let date = new Date();
+            date.setHours(hours, minutes, 0);
+            return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+        }
+
+        // Render the UI
+        function renderPrayers(timings) {
+            const container = document.getElementById('prayerContainer');
+            container.innerHTML = '';
+
+            const requiredPrayers = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+
+            requiredPrayers.forEach(prayerKey => {
+                const adhanTime24 = timings[prayerKey];
+                const adhanTime12 = formatAMPM(adhanTime24);
+                
+                let displayPrayerName = prayerKey;
+                let config = { ...basePrayerConfig[prayerKey] };
+                let alertHtml = '';
+
+                // Apply Friday Logic
+                if (isFriday) {
+                    if (prayerKey === 'Fajr') {
+                        alertHtml = `<div class="special-alert">🕌 <b>Sunnah Reminder:</b> Expect Sujud Tilawah during the first Rakat today (Imam will recite Surah As-Sajdah).</div>`;
+                    } else if (prayerKey === 'Dhuhr') {
+                        displayPrayerName = "Jumu'ah";
+                        config.arrivalMinus = 120; // 2 hours prior for Friday prayers
+                        config.sunnah = "4 Rakats After (or 2+2)";
+                        alertHtml = `<div class="special-alert jumuah-alert">⚠️ <b>Heavy Crowds:</b> Gates close early on Fridays. Arrive at least 2 hours prior to secure space inside.</div>`;
+                    }
+                }
+
+                const arrivalTime = calculateArrivalTime(adhanTime24, config.arrivalMinus);
+
+                const card = document.createElement('div');
+                card.className = 'prayer-card';
+                card.innerHTML = `
+                    <div class="prayer-header">
+                        <span class="prayer-name">${displayPrayerName}</span>
+                        <span class="prayer-time">${adhanTime12}</span>
+                    </div>
+                    <div class="info-row">
+                        <span>Target Arrival:</span>
+                        <span class="arrival-badge">${arrivalTime} (${config.arrivalMinus} mins prior)</span>
+                    </div>
+                    <div class="info-row">
+                        <span>Sunnah:</span>
+                        <span class="sunnah-badge">${config.sunnah}</span>
+                    </div>
+                    ${alertHtml}
+                `;
+                container.appendChild(card);
+            });
+        }
+    </script>
+</body>
+</html>
